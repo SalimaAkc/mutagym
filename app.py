@@ -117,12 +117,25 @@ ss.setdefault("messages", [])        # what the chat shows: role, content, tools
 T.set_state(ss.planner_state)        # the tools work on this session's plan
 
 
+def can_use_tools(ollama, name):
+    """True if Ollama says the model supports tool calling (or can't tell us)."""
+    try:
+        caps = ollama.show(name).capabilities
+    except Exception:   # noqa: BLE001
+        return True
+    return caps is None or "tools" in caps
+
+
+@st.cache_data(ttl=30, show_spinner=False)
 def installed_models():
+    """(tool-calling models, number of models without tools, error or None)."""
     try:
         import ollama
-        return sorted(m.model for m in ollama.list().models), None
+        names = sorted(m.model for m in ollama.list().models)
     except Exception as err:   # noqa: BLE001
-        return [], str(err)
+        return [], 0, str(err)
+    usable = [n for n in names if can_use_tools(ollama, n)]
+    return usable, len(names) - len(usable), None
 
 
 # ---------------------------------------------------------------- sidebar
@@ -131,18 +144,22 @@ with st.sidebar:
                 '<p>Local AI agent · genetic-algorithm workout plans</p></div>',
                 unsafe_allow_html=True)
 
-    models, problem = installed_models()
+    models, hidden, problem = installed_models()
     if problem is not None:
+        installed_models.clear()   # check again on the next reload
         st.error("Ollama isn't running. Start the Ollama app, then reload this page.")
         model = st.text_input("Model", DEFAULT_MODEL)
     elif not models:
-        st.warning(f"No models installed. Run `ollama pull {DEFAULT_MODEL}` in a terminal.")
+        installed_models.clear()
+        st.warning(f"No models with tool calling installed. Run `ollama pull {DEFAULT_MODEL}` "
+                   "in a terminal.")
         model = st.text_input("Model", DEFAULT_MODEL)
     else:
-        st.success(f"Ollama is running · {len(models)} model(s)")
+        st.success(f"Ollama is running · {len(models)} model(s) with tool calling")
         start = models.index(DEFAULT_MODEL) if DEFAULT_MODEL in models else 0
         model = st.selectbox("Model", models, index=start,
-                             help="Pick a model that supports tool calling, such as qwen2.5 or llama3.2.")
+                             help="Only models that support tool calling are listed"
+                                  + (f" ({hidden} other model(s) hidden)." if hidden else "."))
         model_status(warm_up(model))
     temperature = st.slider("Temperature", 0.0, 1.0, 0.2, 0.1,
                             help="Low = more predictable tool use. High = more creative wording.")
