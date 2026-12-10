@@ -283,5 +283,6 @@ with plan_col:
                 st.altair_chart(alt.layer(*layers).properties(height=200), width="stretch")
 
 st.divider()
-st.caption("⚠️ Mutagym is a school project, not medical advice. Check with a doctor before "
-           "starting a new training program. Everything runs locally on this computer.")
+st.caption("⚠️ Mutagym gives general training suggestions, not medical advice. If you have an "
+           "injury or a health condition, talk to a doctor or physiotherapist first. "
+           "Your data stays on this computer.")
