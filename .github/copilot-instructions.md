@@ -4,18 +4,22 @@ Mutagym is a LangChain + Ollama agent that builds personalised workout plans thr
 
 ## Main files
 
-- `agent.py`: the agent loop (LangChain chat model with tool calling, history, memory).
+- `agent.py`: the agent loop (ChatOllama with native tool calling, system prompt, short-term memory, error handling).
 - `tools.py`: the tools the agent can call. All tools are registered in the `TOOLS` list.
 - `planner_ga.py`: genetic algorithm that generates and optimises workout plans.
 - `knn.py`: k-nearest-neighbours over exercise feature vectors, used to swap an exercise for a similar one.
-- `app.py`: the Streamlit user interface.
+- `exercises.py`: the exercise database and which exercises to avoid per injured body part.
+- `app.py`: the Streamlit chat app. `cli.py`: the same agent in the terminal.
+- `compare_models.py`: runs the same test conversations on several Ollama models; results in `compare_results.md`.
+- `ga_lab.py`: Streamlit page to try the genetic algorithm and KNN without the LLM.
+- `test_agent.py`: offline tests with a scripted fake model (no Ollama needed).
 
 ## Run
 
 ```bash
 pip install -r requirements.txt
 ollama pull qwen2.5:3b
-streamlit run app.py
+python -m streamlit run app.py
 ```
 
 ## Test
