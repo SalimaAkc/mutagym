@@ -30,7 +30,7 @@ Presentation slides: [Mutagym-slides.pdf](docs/Mutagym-slides.pdf)
    ```
    pip install -r requirements.txt
    ```
-4. Check that everything works without Ollama: `python test_agent.py` (16 tests). The tests
+4. Check that everything works without Ollama: `python test_agent.py` (18 tests). The tests
    use a temporary folder, so they never touch your saved plans or memory.
 
 ## Run
@@ -66,7 +66,7 @@ the plain `streamlit` command can belong to a Python without the packages instal
 | Tool | When the agent uses it | What it does |
 |---|---|---|
 | `create_workout_plan` | It knows goal, level, days, minutes, equipment | Runs the genetic algorithm (120 plans × 150 generations) and returns the best plan and its fitness score. Exercises that stress an injured body part are left out |
-| `swap_exercise` | An exercise is disliked or hurts | Finds the most similar exercise with KNN and re-scores the plan. If the exercise isn't in the plan, nothing changes and the agent asks which one is meant |
+| `swap_exercise` | An exercise is disliked or hurts | Finds the most similar exercise with KNN and re-scores the plan. If something hurts ("the push-ups hurt my wrist"), exercises that stress that body part are never suggested. If the exercise isn't in the plan, nothing changes and the agent asks which one is meant |
 | `save_plan` | The user wants to keep the plan | Saves it as JSON in `data/plans/` |
 | `list_saved_plans` | "Which plans did I save?" | Lists saved plans |
 | `load_plan` | "Show my winter plan" | Opens a saved plan again |
@@ -96,6 +96,20 @@ arguments make the agent ask the user, unknown tools and tool errors become mess
 the LLM can react to, and Ollama being down, a missing model or a model without tool
 support give a clear message in the chat.
 
+## Compared with the class 3 tutorial
+
+The tutorial builds a ReAct agent with `OllamaLLM`, `create_react_agent`, `AgentExecutor`,
+a ReAct prompt from `hub.pull`, `ConversationBufferMemory` and `phi3`. Mutagym keeps the same
+ideas (LangChain + Ollama, tools defined with `@tool`, a reason → act → observe loop, memory)
+but changes the parts that didn't work or didn't fit:
+
+| Tutorial | Mutagym | Why |
+|---|---|---|
+| `OllamaLLM` + ReAct text prompt | `ChatOllama` with native tool calling | The model returns structured tool calls instead of text that has to be parsed, which small models do much more reliably |
+| `create_react_agent` + `AgentExecutor` | Own loop in `MutagymAgent.chat()` | Full control: every error becomes a message, at most 5 tool rounds, and the app can show each tool call live |
+| `phi3` | `qwen2.5:3b` | `phi3` doesn't support tool calling in Ollama (0/7 in `compare_models.py`); `qwen2.5:3b` passed 7/7 |
+| `ConversationBufferMemory` (one session) | Last 16 messages + `memory.json` + current plan in the system prompt | Memory that lasts between sessions, and context the agent needs ("swap the lunges") |
+
 ## Choosing a model
 
 Run `python compare_models.py` with the models you have installed. It checks 7
@@ -115,8 +129,9 @@ so it can't run this agent. That is why the comparison includes other small mode
 | llama3.1:8b | 5/7 | 141 s |
 | phi3 | 0/7 (can't use tools) | - |
 
-\* Measured on CPU only, with other programs open; with the laptop otherwise idle a full
-plan request takes about 20-30 s with `qwen2.5:3b`.
+\* Measured on CPU only. Re-measured on 10 December with `qwen2.5:3b`: about 40-65 s per
+answer, and up to about 110 s for the first answer when the model still has to load. Most
+of the time goes to reading the prompt after a tool call, not to writing the answer.
 
 **Chosen model: `qwen2.5:3b`.** It is the only model that passed every test, and it is
 also the fastest. The bigger 7B/8B models were not better here: they sometimes answered
@@ -129,7 +144,9 @@ tends to guess missing information instead of asking.
 - **Close heavy programs** (Docker, Steam, other browsers, many Chrome tabs). The model
   runs on the CPU and needs free RAM; with little free memory answers get much slower.
 - Start Ollama and the app **before** the presentation (`python -m streamlit run app.py`)
-  and send one message so the model is loaded (the first answer is slower).
+  and wait until the sidebar says **Model ready**: the app loads the model in the background,
+  so the first answer doesn't have to wait for it. Plug in the charger and set Windows to
+  *Best performance*.
 - Use `qwen2.5:3b` and keep **Demo mode** on (fixed seed): the same request gives the same plan.
 - Use "New conversation" between demo parts. Use "Forget everything" to clear memory,
   and the 🗑 buttons to remove test plans.
