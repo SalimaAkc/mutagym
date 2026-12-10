@@ -32,6 +32,9 @@ import tools as T
 DEFAULT_MODEL = "qwen2.5:3b"
 MAX_STEPS = 5          # tool-calling rounds per user message
 MAX_HISTORY = 16       # messages of short-term memory kept in the context
+NUM_CTX = 8192        # context window in tokens
+KEEP_ALIVE = "30m"    # keep the model loaded in Ollama between answers
+NUM_PREDICT = 600      # max tokens per answer (a full 6-day plan explanation needs ~230)
 
 KNOWLEDGE = """Training knowledge you can use in explanations:
 - Strength: 3-5 reps, 4-5 sets, 2-3 min rest. Hypertrophy (muscle): 8-12 reps, 3-4 sets,
@@ -132,11 +135,12 @@ def hide_tool_names(text):
 
 
 class MutagymAgent:
-    def __init__(self, model=DEFAULT_MODEL, temperature=0.2, llm=None, num_ctx=8192):
+    def __init__(self, model=DEFAULT_MODEL, temperature=0.2, llm=None, num_ctx=NUM_CTX):
         self.model = model
         if llm is None:
             from langchain_ollama import ChatOllama
-            llm = ChatOllama(model=model, temperature=temperature, num_ctx=num_ctx)
+            llm = ChatOllama(model=model, temperature=temperature, num_ctx=num_ctx,
+                             keep_alive=KEEP_ALIVE, num_predict=NUM_PREDICT)
         self.llm = llm.bind_tools(T.TOOLS)
         self.history = []          # short-term memory: Human / AI / Tool messages
 
@@ -165,6 +169,7 @@ class MutagymAgent:
                 reply = friendly_error(err, self.model)
                 new.append(AIMessage(reply))
                 break
+
             new.append(ai)
             calls = getattr(ai, "tool_calls", None) or []
             if not calls:
@@ -172,6 +177,7 @@ class MutagymAgent:
                          or "(The model returned an empty answer. Try asking again.)")
                 new[-1] = AIMessage(reply)   # keep the cleaned text in memory too
                 break
+
             steps += 1
             for call in calls:
                 result = T.run_tool(call["name"], call.get("args", {}))
