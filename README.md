@@ -117,7 +117,8 @@ conversations per model: a complete request, missing information, informal wordi
 swap, save, view saved plans, and memory. The results go to `compare_results.md`.
 
 `phi3`, the model from the class 3 tutorial, does not support tool calling in Ollama,
-so it can't run this agent. That is why the comparison includes other small models.
+so it can't run this agent. That is why the comparison includes other small models, and
+why the app's Model menu only lists installed models that support tool calling.
 
 ### Results (laptop with an Intel i5-1345U, 16 GB RAM, no GPU)
 
@@ -151,6 +152,6 @@ tends to guess missing information instead of asking.
 - Use "New conversation" between demo parts. Use "Forget everything" to clear memory,
   and the 🗑 buttons to remove test plans.
 - Nice things to show: the 🔧 tool boxes (the agent at work), the GA chart vs. random
-  plans, "I have a knee injury, remember that" followed by a new plan without lunges,
-  and switching to `phi3` to show the friendly "this model can't use tools" message.
+  plans, and "I have a knee injury, remember that" followed by a new plan without lunges.
+  To show that `phi3` can't use tools, run `python compare_models.py` (the app hides it).
 - Not medical advice: the app says so, and the agent sends pain questions to a doctor.
