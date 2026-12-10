@@ -231,6 +231,52 @@ def test_odd_names_do_not_overwrite_and_delete_works():
     assert [r["name"] for r in T.saved_plans()] == ["!!!"]
 
 
+def test_wrist_pain_swap_avoids_wrist_exercises():
+    from exercises import INJURY_RISKS
+    demo = dict(PLAN, minutes_per_session=45)       # the demo plan: day 1 has an incline push-up
+    # injury passed as argument / remembered earlier / only in the user's message (the
+    # model forgot the argument, as qwen2.5:3b really does)
+    for how in ("argument", "memory", "message"):
+        fresh()
+        T.run_tool("create_workout_plan", demo)
+        assert "Incline push-up" in [x["exercise"] for x in T.STATE.plan[0]]
+        if how == "argument":
+            out = T.run_tool("swap_exercise", {"day": 1, "exercise": "push-ups", "injuries": "wrist"})
+        elif how == "memory":
+            T.run_tool("remember_user", {"fact": "My wrist hurts"})
+            out = T.run_tool("swap_exercise", {"day": 1, "exercise": "push-ups"})
+        else:
+            seen = []
+            llm = FakeLLM([call("swap_exercise", {"day": 1, "exercise": "Incline push-up"}), AIMessage("Done.")])
+            MutagymAgent(llm=llm).chat("The push-ups on day 1 hurt my wrist.",
+                                       on_tool=lambda n, a, r: seen.append((a, r)))
+            assert seen[0][0]["injuries"] == "wrist", seen
+            out = seen[0][1]
+        assert out.startswith("Swapped Incline push-up"), out
+        day1 = {x["exercise"] for x in T.STATE.plan[0]}
+        assert not day1 & INJURY_RISKS["wrist"], day1 & INJURY_RISKS["wrist"]
+        assert "wrist injury" in out and "doctor" in out, out
+
+
+def test_broken_data_files_are_ignored():
+    fresh()
+    T.DATA_DIR.mkdir(parents=True)
+    for content in ("5", '{"a": 1}', "{not json"):
+        T.MEMORY_FILE.write_text(content, encoding="utf-8")
+        assert T.load_memory() == [] and "(nothing yet)" in build_system_prompt()
+    T.MEMORY_FILE.write_text('["Has a knee injury", 7]', encoding="utf-8")
+    assert T.load_memory() == ["Has a knee injury"]
+    T.PLANS_DIR.mkdir()
+    (T.PLANS_DIR / "broken.json").write_text("{oops", encoding="utf-8")
+    (T.PLANS_DIR / "partial.json").write_text('{"name": "x"}', encoding="utf-8")
+    (T.PLANS_DIR / "list.json").write_text("[1, 2]", encoding="utf-8")
+    assert T.saved_plans() == []
+    assert T.run_tool("list_saved_plans", {}) == "No saved plans yet."
+    T.run_tool("create_workout_plan", PLAN)
+    T.run_tool("save_plan", {"name": "Good plan"})
+    assert [r["name"] for r in T.saved_plans()] == ["Good plan"]
+
+
 if __name__ == "__main__":
     tests = [v for k, v in dict(globals()).items() if k.startswith("test_")]
     for t in tests:

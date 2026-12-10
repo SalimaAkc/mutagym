@@ -75,8 +75,9 @@ How you work:
   changes. If it says "Saved as", it is already saved: never offer to save it again.
 - If an exercise is disliked, too hard or painful, call swap_exercise. For pain, also advise
   seeing a doctor or physiotherapist.
-- If the user has an injury or pain (now or in the memory below), pass it as `injuries`
-  to create_workout_plan: the planner then leaves out exercises that stress that body part.
+- If the user has an injury or pain (now or in the memory below), pass the body part as
+  `injuries` to create_workout_plan or swap_exercise: they then leave out exercises that
+  stress that body part.
 - Use save_plan, list_saved_plans and load_plan for saving and viewing plans. Use
   delete_plan only when the user clearly asks to delete a saved plan.
 - When the user tells you a lasting fact about themselves (goal, injury, equipment,
@@ -180,9 +181,16 @@ class MutagymAgent:
 
             steps += 1
             for call in calls:
-                result = T.run_tool(call["name"], call.get("args", {}))
+                args = dict(call.get("args") or {})
+                if call["name"] == "swap_exercise" and not args.get("injuries"):
+                    # Small models often leave out this optional argument: if the user
+                    # says something hurts, pass that body part so the swap avoids it.
+                    said = T.injuries_mentioned(user_text)
+                    if said:
+                        args["injuries"] = ", ".join(said)
+                result = T.run_tool(call["name"], args)
                 if on_tool:
-                    on_tool(call["name"], call.get("args", {}), result)
+                    on_tool(call["name"], args, result)
                 new.append(ToolMessage(result, tool_call_id=call.get("id") or call["name"]))
             if steps >= MAX_STEPS:
                 reply = ("I used my tools several times without finishing. "

@@ -30,7 +30,7 @@ from pathlib import Path
 
 from langchain_core.tools import tool
 
-from exercises import BODY_PART_WORDS, EQUIPMENT
+from exercises import BODY_PART_WORDS, EQUIPMENT, INJURY_RISKS
 from knn import nearest_neighbours
 from planner_ga import GOALS, LEVELS, UserProfile, WorkoutGA, day_label
 
@@ -165,6 +165,11 @@ INJURY_WORDS = ("injur", "pain", "hurt", "sore", "surgery", "operat", "problem",
                 "torn", "sprain", "broke", "fractur", "tendin")
 
 
+def injuries_mentioned(text):
+    """Body parts the user says are injured or painful: 'push-ups hurt my wrist' -> ('wrist',)."""
+    return injuries_in(text) if any(w in str(text).lower() for w in INJURY_WORDS) else ()
+
+
 def injuries_from_memory():
     """Body parts mentioned in remembered facts that are about an injury."""
     parts = set()
@@ -250,13 +255,14 @@ def create_workout_plan(goal: str, level: str, days_per_week: int, minutes_per_s
 
 
 @tool
-def swap_exercise(day: int, exercise: str) -> str:
+def swap_exercise(day: int, exercise: str, injuries: str = "") -> str:
     """Replace one exercise in the current plan with the most similar exercise (K-nearest
     neighbours). Use this when the user dislikes an exercise, finds it too hard, or it hurts.
 
     Args:
         day: the day number of the exercise in the plan (1 = first day).
         exercise: the name of the exercise to replace, as it appears in the plan.
+        injuries: optional body part that hurts, e.g. "wrist" when an exercise hurts the wrist.
     """
     if not STATE.plan:
         return "Error: there is no plan yet. Create a plan first."
@@ -273,8 +279,13 @@ def swap_exercise(day: int, exercise: str) -> str:
         return (f"Error: '{exercise}' is not in the plan. Day {d + 1} has: {', '.join(names)}. "
                 "Ask the user which of these exercises they mean.")
     target = next(e for e in STATE.ga.pool if e.name == old)
+    # Injuries said now, remembered earlier, or already in the plan's profile: never
+    # suggest a replacement that stresses the same body part.
+    avoid = tuple(sorted(set(injuries_in(injuries)) | set(injuries_from_memory())
+                         | set(STATE.profile.avoid if STATE.profile else ())))
+    risky = set().union(*(INJURY_RISKS.get(part, set()) for part in avoid))
     neighbours = nearest_neighbours(target, STATE.ga.pool, k=3,
-                                    exclude=[x["exercise"] for x in STATE.plan[d]])
+                                    exclude=[x["exercise"] for x in STATE.plan[d]] + sorted(risky))
     if not neighbours:
         return f"Error: no similar exercise is available with this equipment to replace {old}."
     new, distance = neighbours[0]
@@ -282,9 +293,12 @@ def swap_exercise(day: int, exercise: str) -> str:
     STATE.genome, STATE.fitness, _, STATE.plan = STATE.ga.swap(STATE.genome, d, old, new.name)
     others = ", ".join(f"{e.name} ({dist:.2f})" for e, dist in neighbours[1:])
     note = ""
+    if avoid:
+        note += (f"\nBecause of the user's {', '.join(avoid)} injury, exercises that stress it "
+                 "were left out; mention this and advise checking with a doctor or physio.")
     if STATE.name:
         STATE.unsaved_changes = True
-        note = (f"\nThis change is NOT saved yet. Ask the user if they want to save the updated "
+        note += (f"\nThis change is NOT saved yet. Ask the user if they want to save the updated "
                 f"plan (as '{STATE.name}' again, or under a new name).")
     return (f"Swapped {old} for {new.name} on day {d + 1} (KNN distance {distance:.2f}). "
             f"Plan fitness {before} -> {STATE.fitness}. Other similar options: {others or 'none'}.\n"
@@ -338,15 +352,24 @@ def save_plan(name: str) -> str:
             "to save it again.")
 
 
+PLAN_KEYS = {"name", "saved_at", "profile", "fitness", "genome", "plan"}
+PROFILE_KEYS = {"goal", "level", "days", "minutes", "equipment"}
+
+
 def saved_plans():
+    """All readable saved plans, newest first. Broken or incomplete files are skipped."""
     if not PLANS_DIR.exists():
         return []
     plans = []
     for f in sorted(PLANS_DIR.glob("*.json")):
         try:
             record = json.loads(f.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
             continue
+        if (not isinstance(record, dict) or not PLAN_KEYS <= record.keys()
+                or not isinstance(record["profile"], dict) or not PROFILE_KEYS <= record["profile"].keys()):
+            continue
+        record["name"], record["saved_at"] = str(record["name"]), str(record["saved_at"])
         record["file"] = f.name
         plans.append(record)
     return sorted(plans, key=lambda r: r.get("saved_at", ""), reverse=True)
@@ -429,10 +452,12 @@ def delete_plan(name: str) -> str:
 # Long-term memory
 # ---------------------------------------------------------------------------
 def load_memory():
+    """The remembered facts, or [] when the file is missing, broken or not a list of texts."""
     try:
-        return json.loads(MEMORY_FILE.read_text(encoding="utf-8"))
-    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        facts = json.loads(MEMORY_FILE.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError, OSError, UnicodeDecodeError):
         return []
+    return [f for f in facts if isinstance(f, str)] if isinstance(facts, list) else []
 
 
 def clear_memory():
