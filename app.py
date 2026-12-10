@@ -6,14 +6,46 @@ Needs Ollama running with a tool-calling model, e.g.  ollama pull qwen2.5:3b
 """
 
 import json
+import threading
 
 import altair as alt
 import pandas as pd
 import streamlit as st
 
 import tools as T
-from agent import DEFAULT_MODEL, MutagymAgent
+from agent import DEFAULT_MODEL, KEEP_ALIVE, NUM_CTX, MutagymAgent
 from planner_ga import day_label
+
+
+@st.cache_resource(show_spinner=False)
+def warm_up(model):
+    """Load the model into Ollama once, in the background, so the first real answer
+    doesn't have to wait for it. Runs once per model; can never crash the app."""
+    status = {"ready": False, "error": None}
+
+    def work():
+        try:
+            from langchain_ollama import ChatOllama
+            # Same num_ctx as the agent, otherwise Ollama would reload the model later
+            ChatOllama(model=model, num_ctx=NUM_CTX, keep_alive=KEEP_ALIVE,
+                       num_predict=1).invoke("hi")
+            status["ready"] = True
+        except Exception as err:   # noqa: BLE001 - the warm-up is only a speed-up
+            status["error"] = str(err)
+
+    threading.Thread(target=work, daemon=True).start()
+    return status
+
+
+@st.fragment(run_every=2)
+def model_status(status):
+    """Sidebar badge that refreshes itself until the warm-up is done."""
+    if status["ready"]:
+        st.success("Model ready")
+    elif status["error"]:
+        st.caption("Couldn't preload the model; the first answer may be slower.")
+    else:
+        st.info("Loading the model…")
 
 st.set_page_config(page_title="Mutagym", page_icon="🏋️", layout="wide")
 
@@ -111,6 +143,7 @@ with st.sidebar:
         start = models.index(DEFAULT_MODEL) if DEFAULT_MODEL in models else 0
         model = st.selectbox("Model", models, index=start,
                              help="Pick a model that supports tool calling, such as qwen2.5 or llama3.2.")
+        model_status(warm_up(model))
     temperature = st.slider("Temperature", 0.0, 1.0, 0.2, 0.1,
                             help="Low = more predictable tool use. High = more creative wording.")
     ss.planner_state.seed = 42 if st.toggle("Demo mode (same plan every time)", value=True) else None
