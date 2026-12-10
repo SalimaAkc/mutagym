@@ -198,6 +198,6 @@ with the smallest Euclidean distance, then re-scores the plan with the fitness f
 """)
 
 st.divider()
-st.caption("⚠️ This planner is a school project, not medical advice. Check with a doctor "
-           "before starting a new training program, especially with injuries or health "
-           "conditions. Your inputs are not stored anywhere.")
+st.caption("⚠️ This planner gives general training suggestions, not medical advice. If you "
+           "have an injury or a health condition, talk to a doctor or physiotherapist first. "
+           "Your inputs are not stored anywhere.")
