@@ -7,18 +7,6 @@ for your goal, level, schedule and equipment, then calls its tools. A **genetic
 algorithm** calculates a balanced weekly plan instead of letting the LLM invent one,
 and the plan can be saved so you can view it later.
 
-## Screenshots
-
-A workout plan calculated by the genetic algorithm:
-
-![Mutagym showing a generated workout plan](docs/plan.png)
-
-Every tool call the agent makes, with its arguments and result:
-
-![Mutagym showing the agent's tool calls](docs/tool-calls.png)
-
-Presentation slides: [Mutagym-slides.pdf](docs/Mutagym-slides.pdf)
-
 ## Setup (once)
 
 1. Install Ollama from https://ollama.com and start it.
@@ -58,7 +46,6 @@ the plain `streamlit` command can belong to a Python without the packages instal
 | `compare_models.py` | Runs 7 test conversations on several models and compares them |
 | `test_agent.py` | Offline tests with a scripted fake model (no Ollama needed) |
 | `ga_lab.py` | Optional page to experiment with the GA and KNN directly, without the LLM |
-| `docs/` | Presentation slides (PDF) and screenshots for this README |
 | `data/` | Created automatically: `plans/*.json` (saved plans) and `memory.json` |
 
 ## The tools
